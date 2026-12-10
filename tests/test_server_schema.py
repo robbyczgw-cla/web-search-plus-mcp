@@ -37,7 +37,7 @@ def test_web_search_schema_exposes_v1_source_providers_and_controls():
         "octen",
         "tinyfish",
     ]
-    assert props["depth"]["enum"] == ["normal", "deep", "deep-reasoning"]
+    assert props["depth"]["enum"] == ["normal"]
     assert props["mode"]["enum"] == ["normal", "research"]
     assert props["quality_report"]["type"] == "boolean"
     assert props["research_time_budget"]["maximum"] == 75

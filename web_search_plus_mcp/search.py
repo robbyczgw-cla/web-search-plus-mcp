@@ -99,7 +99,7 @@ from .search_locale import (
 )
 from .credentials import is_secret_scope_error
 from .env_loader import load_env_files
-from .research import run_research_mode
+from .research import ProgressCallback as ResearchProgressCallback, research_progress, run_research_mode
 from .attempt_engine_v3 import AttemptEngine, provider_attempt_context, request_deadline
 from .cache_v3 import ResponseCacheV3
 from .compat_v3 import legacy_request_to_v3, v3_response_to_legacy_search
@@ -759,7 +759,12 @@ def _v3_search_request_from_args(args) -> RequestV3:
     )
 
 
-def run_cli_contract_v3(argv: List[str], *, config: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], int]:
+def run_cli_contract_v3(
+    argv: List[str],
+    *,
+    config: Optional[Dict[str, Any]] = None,
+    progress_cb: Optional[ResearchProgressCallback] = None,
+) -> Tuple[Dict[str, Any], int]:
     """In-process equivalent of ``search.py <argv>`` for ``--contract-v3`` calls.
 
     Parses ``argv`` with the same parser and config defaults as ``main()`` and
@@ -767,7 +772,14 @@ def run_cli_contract_v3(argv: List[str], *, config: Optional[Dict[str, Any]] = N
     MCP server) can skip interpreter startup per call. Only ``--contract-v3``
     search and extract are supported; anything else raises ``ValueError``.
     Argument errors raise ``SystemExit`` exactly like the CLI parser does.
+    ``progress_cb(progress, total, message)`` receives research-mode
+    milestones; other requests never call it, and its errors are ignored.
     """
+    with research_progress(progress_cb):
+        return _run_cli_contract_v3(argv, config=config)
+
+
+def _run_cli_contract_v3(argv: List[str], *, config: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
     config = load_config() if config is None else config
     parser = build_parser(config)
     args = parser.parse_args(argv)

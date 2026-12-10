@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Tools declare themselves read-only.** `web_search` and `web_extract` now carry MCP tool annotations (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: true`). Clients that use them, such as Hermes 1.0, can retry a call safely after a reconnect instead of asking first.
+- **Research reports progress.** `web_search` with `mode: "research"` sends `notifications/progress` while providers answer, the search completes, sources are extracted and results are finalized, but only when the request carries `_meta.progressToken`. A failing progress send never changes the result.
+
+### Changed
+
+- **Unknown arguments are rejected.** Both input schemas set `additionalProperties: false`, so a misspelled argument such as `qeury` fails with `INVALID_PARAMS` instead of being ignored.
+- **`depth` accepts only `normal`.** `deep` and `deep-reasoning` were already refused by the source-only engine; the schema now says so up front.
+- **The skill index shows what the skill does.** The `SKILL.md` description now starts with "Web Search Plus MCP: web search, URL extract, research", so a 60-character skill index no longer cuts it off before the first trigger word.
+
 ## [5.1.9] - 2026-11-25
 
 ### Fixed

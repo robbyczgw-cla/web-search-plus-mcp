@@ -18,7 +18,8 @@ import sys
 import threading
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from pathlib import Path
-from typing import Any, Optional
+from collections.abc import Mapping
+from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
 from jsonschema import Draft202012Validator
@@ -33,6 +34,7 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 
 from .provider_registry import (
@@ -73,6 +75,10 @@ RETIRED_ANSWER_PROVIDERS = {"perplexity", "kilo-perplexity"}
 ROUTING_PROVIDER_ORDER = list(DEFAULT_PROVIDER_PRIORITY)
 DEFAULT_SEARCH_SUBPROCESS_TIMEOUT_SECONDS = 75
 DONSETCH_SUBPROCESS_GRACE_SECONDS = 15
+# progress_cb(progress, total, message), called from engine worker threads.
+ProgressCallback = Callable[[float, Optional[float], str], None]
+# Upper bound for flushing queued progress before the tool result goes out.
+PROGRESS_FLUSH_SECONDS = 2.0
 RESEARCH_SUBPROCESS_GRACE_SECONDS = 10
 
 
@@ -446,8 +452,8 @@ async def list_tools() -> list[Tool]:
                     "count": {"type": "integer", "description": "Number of results", "default": 5, "minimum": 1, "maximum": 20},
                     "depth": {
                         "type": "string",
-                        "enum": ["normal", "deep", "deep-reasoning"],
-                        "description": "Exa depth: normal, deep multi-source search, or deep-reasoning.",
+                        "enum": ["normal"],
+                        "description": "Exa source-result depth; fixed to normal by the source-only charter.",
                         "default": "normal",
                     },
                     "time_range": {"type": "string", "enum": ["hour", "day", "week", "month", "year"], "description": "Recency filter."},
@@ -473,7 +479,15 @@ async def list_tools() -> list[Tool]:
                     },
                 },
                 "required": ["query"],
+                "additionalProperties": False,
             },
+            annotations=ToolAnnotations(
+                title="Web Search Plus: search",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=True,
+            ),
         ),
         Tool(
             name="web_extract",
@@ -503,7 +517,15 @@ async def list_tools() -> list[Tool]:
                     },
                 },
                 "required": ["urls"],
+                "additionalProperties": False,
             },
+            annotations=ToolAnnotations(
+                title="Web Search Plus: extract URLs",
+                read_only_hint=True,
+                destructive_hint=False,
+                idempotent_hint=True,
+                open_world_hint=True,
+            ),
         ),
     ]
 
@@ -1036,7 +1058,13 @@ _SUBPROCESS_ERRORS = {
 }
 
 
-async def _run_in_process(engine: Any, cmd: list[str], timeout: int) -> Optional[dict[str, Any]]:
+async def _run_in_process(
+    engine: Any,
+    cmd: list[str],
+    timeout: int,
+    *,
+    progress_cb: Optional[ProgressCallback] = None,
+) -> Optional[dict[str, Any]]:
     """Run ``search.py <argv>`` inside this process.
 
     Same argv, parser, config reload and v3 pipeline as the subprocess path,
@@ -1044,9 +1072,11 @@ async def _run_in_process(engine: Any, cmd: list[str], timeout: int) -> Optional
     connections alive between calls. Error and timeout payloads match the
     subprocess path so clients see no difference. Returns None when the argv is
     outside the in-process scope, so the caller falls back to the subprocess.
+    ``progress_cb`` receives research milestones; only this path reports them.
     """
     argv = [str(part) for part in cmd[2:]]
-    task = DaemonTask(engine.run_cli_contract_v3, argv)
+    kwargs = {"progress_cb": progress_cb} if progress_cb is not None else {}
+    task = DaemonTask(engine.run_cli_contract_v3, argv, **kwargs)
     try:
         payload, _exit_code = await asyncio.to_thread(task.result, timeout)
     except (FuturesTimeoutError, asyncio.TimeoutError, TimeoutError):
@@ -1116,12 +1146,13 @@ async def _run_cmd(
     recency_freshness: Optional[str] = None,
     detail: str = "full",
     requested_provider: Optional[str] = None,
+    progress_cb: Optional[ProgressCallback] = None,
 ) -> list[TextContent]:
     payload = None
     force_subprocess = os.environ.get("WSP_FORCE_SUBPROCESS", "").strip().lower() in {"1", "true", "yes", "on"}
     engine = None if force_subprocess else _load_search_engine()
     if engine is not None:
-        payload = await _run_in_process(engine, cmd, timeout)
+        payload = await _run_in_process(engine, cmd, timeout, progress_cb=progress_cb)
     if payload is None:
         payload = await _run_subprocess(cmd, timeout)
     if isinstance(payload, dict) and payload.get("contract_version") == "3.0":
@@ -1140,7 +1171,10 @@ async def _run_cmd(
     return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))]
 
 
-async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+async def call_tool(
+    name: str, arguments: dict, *, progress_cb: Optional[ProgressCallback] = None
+) -> list[TextContent]:
+    """Run one tool call; ``progress_cb`` only receives research-mode milestones."""
     detail = _resolve_detail(arguments)
     if name == "web_search":
         query = arguments["query"]
@@ -1216,6 +1250,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             recency_freshness=arguments.get("freshness"),
             detail=detail,
             requested_provider=provider,
+            progress_cb=progress_cb if mode == "research" else None,
         )
 
     if name == "web_extract":
@@ -1271,8 +1306,78 @@ async def _mcp_list_tools(
     return ListToolsResult(tools=await list_tools())
 
 
+def _progress_token(
+    ctx: ServerRequestContext[Any], params: CallToolRequestParams
+) -> str | int | None:
+    """Return the caller's ``_meta.progressToken``, or None when it sent none."""
+    for meta in (getattr(params, "meta", None), getattr(ctx, "meta", None)):
+        if not isinstance(meta, Mapping):
+            continue
+        token = meta.get("progress_token", meta.get("progressToken"))
+        # bool is an int subclass; True must not alias token 1.
+        if isinstance(token, (str, int)) and not isinstance(token, bool):
+            return token
+    return None
+
+
+class _ProgressRelay:
+    """Send research milestones as ``notifications/progress`` for one request.
+
+    Built only after ``_progress_token`` found the caller's opt-in. The engine
+    calls this object from worker threads; notifications leave from the event
+    loop in call order, on the request's own channel and with the caller's
+    token. ``close()`` flushes and stops the relay before the tool
+    result is returned, so no progress follows the response. Send failures are
+    ignored: progress never changes the tool result.
+    """
+
+    def __init__(self, ctx: ServerRequestContext[Any]) -> None:
+        self._ctx = ctx
+        self._loop = asyncio.get_running_loop()
+        self._queue: asyncio.Queue[Optional[tuple[float, Optional[float], str]]] = asyncio.Queue()
+        self._closed = False
+        self._task = asyncio.create_task(self._pump())
+
+    def __call__(self, progress: float, total: Optional[float], message: str) -> None:
+        if self._closed:
+            return
+        try:
+            self._loop.call_soon_threadsafe(self._queue.put_nowait, (progress, total, message))
+        except RuntimeError:
+            # The loop is closed: the request is gone, so is its progress.
+            pass
+
+    async def _pump(self) -> None:
+        while True:
+            item = await self._queue.get()
+            if item is None:
+                return
+            progress, total, message = item
+            try:
+                # report_progress answers on this request's own channel with
+                # the caller's token, on every dispatcher the SDK offers.
+                await self._ctx.session.report_progress(progress, total, message)
+            except Exception:
+                # Transport or peer failures must not fail the search.
+                continue
+
+    async def close(self) -> None:
+        # Let callbacks already handed to the loop enqueue before the sentinel.
+        await asyncio.sleep(0)
+        self._closed = True
+        self._queue.put_nowait(None)
+        try:
+            await asyncio.wait_for(self._task, PROGRESS_FLUSH_SECONDS)
+        except (asyncio.TimeoutError, TimeoutError):
+            # A stuck send must not hold back the result.
+            pass
+        finally:
+            if not self._task.done():
+                self._task.cancel()
+
+
 async def _mcp_call_tool(
-    _ctx: ServerRequestContext[Any], params: CallToolRequestParams
+    ctx: ServerRequestContext[Any], params: CallToolRequestParams
 ) -> CallToolResult:
     """Validate and adapt one tool call to the MCP SDK v2 result contract."""
     tools = {tool.name: tool for tool in await list_tools()}
@@ -1293,8 +1398,20 @@ async def _mcp_call_tool(
             f"({validation_error.validator} validation failed at {location}).",
         )
 
+    # notifications/progress only when the caller opted in with a token, and
+    # only for research, the one long multi-step call.
+    relay = None
+    if (
+        params.name == "web_search"
+        and arguments.get("mode") == "research"
+        and _progress_token(ctx, params) is not None
+    ):
+        relay = _ProgressRelay(ctx)
     try:
-        content = await call_tool(params.name, arguments)
+        if relay is not None:
+            content = await call_tool(params.name, arguments, progress_cb=relay)
+        else:
+            content = await call_tool(params.name, arguments)
     except Exception:
         # A user-facing MCP hook must return the sanitized wire error for any
         # engine/host failure; no narrower class covers those external hooks.
@@ -1312,6 +1429,9 @@ async def _mcp_call_tool(
             content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
             is_error=True,
         )
+    finally:
+        if relay is not None:
+            await relay.close()
     is_error = False
     for item in content:
         try:

@@ -1,8 +1,9 @@
 ---
 name: web-search-plus
 description: >-
-  Use the Web Search Plus MCP tools (web_search, web_extract) for source-backed
-  web research: current events, prices, release notes, docs and API references,
+  Web Search Plus MCP: web search, URL extract, research. Use the Web Search
+  Plus MCP tools (web_search, web_extract) for source-backed web research:
+  current events, prices, release notes, docs and API references,
   arXiv papers, CVEs, local and shopping queries, and reading a specific page.
   Use when the user mentions "web search plus", "websearchplus", "wsp",
   asks which sources say something, wants results from a named provider

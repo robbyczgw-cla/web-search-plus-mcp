@@ -74,11 +74,9 @@
           "depth": {
             "type": "string",
             "enum": [
-              "normal",
-              "deep",
-              "deep-reasoning"
+              "normal"
             ],
-            "description": "Exa depth: normal, deep multi-source search, or deep-reasoning.",
+            "description": "Exa source-result depth; fixed to normal by the source-only charter.",
             "default": "normal"
           },
           "time_range": {
@@ -168,7 +166,15 @@
         },
         "required": [
           "query"
-        ]
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Web Search Plus: search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
       }
     },
     {
@@ -240,7 +246,15 @@
         },
         "required": [
           "urls"
-        ]
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Web Search Plus: extract URLs",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
       }
     }
   ],

@@ -209,6 +209,10 @@ The server uses MCP Python SDK v2 and keeps the stdio boundary dual-era compatib
 
 The package exposes stdio only; the specification's Streamable HTTP session removal, subscriptions, OAuth changes, tasks, and multi-round-trip requests do not alter the two-tool Web Search Plus surface. Both protocol paths are covered by real subprocess tests.
 
+Both tools declare `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: true`, so clients that honor tool annotations can treat them as read-only (for example, retry them safely after a reconnect). Their input schemas set `additionalProperties: false`: a misspelled or unknown argument fails with `INVALID_PARAMS` instead of being silently ignored.
+
+`web_search` with `mode: "research"` sends `notifications/progress` (providers searched, search complete, sources extracted, finalizing) when the request carries `_meta.progressToken`, and never without one. Progress comes from the in-process engine; with `WSP_FORCE_SUBPROCESS=1` research runs silently.
+
 ## 🔎 Search Providers
 
 - **You.com** — fast source-result provider for current and multilingual search
@@ -340,13 +344,13 @@ Parameters:
 - `query` — required search query
 - `provider` — `auto`, `serper`, `serpbase`, `brave`, `tavily`, `querit`, `linkup`, `exa`, `firecrawl`, `parallel`, `you`, `searxng`, `keenable`, `donsetch`, `octen`, `tinyfish`
 - `count` — results to return, default `5`, max `20`
-- `depth` — Exa depth: `normal`, `deep`, `deep-reasoning`
+- `depth` — fixed to `normal` (Exa deep modes synthesize answers, which the source-only charter excludes)
 - `time_range` — `hour`, `day`, `week`, `month`, `year`
 - `freshness` — unified `day`, `week`, `month`, or `year` recency request
 - `search_type` — `search` or Serper-native `news`
 - `country` / `language` — explicit locale overrides
 - `include_domains` / `exclude_domains` — domain allow/deny lists
-- `mode` — `normal` or `research`
+- `mode` — `normal` or `research` (research reports progress when the client asks for it)
 - `quality_report` — include routing/result diagnostics with `detail: "full"`
 - `research_time_budget` — best-effort wall-clock budget for research mode
 - `no_cache` — bypass the search cache and fetch live results
