@@ -1262,6 +1262,14 @@ async def call_tool(
             return _invalid_arguments_payload(problem or "Invalid urls: at least one URL is required", detail=detail)
         if any(len(url) > 8192 for url in urls):
             return _invalid_arguments_payload("Invalid urls: entries must not exceed 8192 characters", detail=detail)
+        from .config import read_runtime_config
+        from .extract import ExtractUrlSecurityError, _guard_extract_secrets
+
+        runtime_config, _config_error = read_runtime_config(runtime_config_path())
+        try:
+            _guard_extract_secrets(urls, runtime_config)
+        except ExtractUrlSecurityError as exc:
+            return _invalid_arguments_payload(str(exc), detail=detail)
         cmd = [
             sys.executable,
             str(SEARCH_SCRIPT),
