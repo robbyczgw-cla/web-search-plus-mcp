@@ -1,17 +1,25 @@
 # Changelog
 
-## [Unreleased]
+## [5.2.0] - 2026-12-10
 
 ### Added
 
-- **Tools declare themselves read-only.** `web_search` and `web_extract` now carry MCP tool annotations (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: true`). Clients that use them, such as Hermes 1.0, can retry a call safely after a reconnect instead of asking first.
-- **Research reports progress.** `web_search` with `mode: "research"` sends `notifications/progress` while providers answer, the search completes, sources are extracted and results are finalized, but only when the request carries `_meta.progressToken`. A failing progress send never changes the result.
+- **Tools declare themselves read-only (Hermes 1.0 ready).** `web_search` and `web_extract` now carry MCP `ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)` so clients such as Hermes 1.0 apply read-only approval semantics and allow `SAFE_READ_ONLY` reconnect retries.
+- **Research reports live progress.** `web_search` with `mode: "research"` sends `notifications/progress` milestones while providers answer, the search completes, sources are extracted, and results are finalized, only when the request carries `_meta.progressToken`. A failing progress send never changes the result.
+- **Portable secret-in-URL exfiltration guard on `web_extract`.** Both the MCP boundary and the extraction engine reject URLs carrying embedded credentials, sensitive secret query keys, or token patterns before any provider call is dispatched.
 
 ### Changed
 
-- **Unknown arguments are rejected.** Both input schemas set `additionalProperties: false`, so a misspelled argument such as `qeury` fails with `INVALID_PARAMS` instead of being ignored.
-- **`depth` accepts only `normal`.** `deep` and `deep-reasoning` were already refused by the source-only engine; the schema now says so up front.
-- **The skill index shows what the skill does.** The `SKILL.md` description now starts with "Web Search Plus MCP: web search, URL extract, research", so a 60-character skill index no longer cuts it off before the first trigger word.
+- **Unknown arguments are rejected.** Both tool input schemas set `additionalProperties: false`, so a misspelled argument such as `qeury` fails with `INVALID_PARAMS` instead of being ignored, and `glama.json` is synced with the live schema.
+- **`depth` accepts only `normal`.** `deep` and `deep-reasoning` were already refused by the source-only engine; the schema now declares `["normal"]` up front.
+- **The skill index shows what the skill does.** The `skills/web-search-plus/SKILL.md` description now front-loads its triggers within 60 characters (`skills.index_desc_limit: 60`).
+
+### Fixed
+
+- **Unified `doctor` on readiness and read-only SQLite circuits.** `doctor` now uses the same readiness rules as `status`, reads active SQLite circuit-breaker state without creating or mutating the database, and under `--live` runs local SQLite integrity checks while honestly reporting that no live vendor network probes were executed.
+- **Unified fallback and `auto_routed` contract.** Empty candidate pools return `provider: null` (`no_available_providers`) with setup guidance instead of fabricating an unconfigured `serper` fallback, and `routing.auto_routed` now agrees across normal search, research mode, and CLI runs.
+
+Same engine changes as the Hermes plugin 5.2.0.
 
 ## [5.1.9] - 2026-11-25
 

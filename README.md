@@ -13,7 +13,7 @@
 
 **Give your AI app better web search and clean page reading.** `web-search-plus-mcp` works with Claude Desktop, Cursor, NanoBot, Hermes, and other MCP apps. It searches across the services you choose, returns the original sources, and can try another service when one fails.
 
-`web-search-plus-mcp 5.1.9` (released 2026-11-25) keeps settings with non-ASCII text on any system locale (a valid `config.json` with `ü` or `”` used to fall back to defaults), lets Brave, Tavily and Exa search go through a compatible proxy (`brave.api_url`, `tavily.search_url`, `exa.base_url`, thanks to @hardworkDAD), and fixes help texts that still named Serper for shopping. 5.1.8 made settings mean what they say; see the [changelog](CHANGELOG.md) and the [5.1.9 release notes](docs/RELEASE_5_1_9.md).
+`web-search-plus-mcp 5.2.0` (released 2026-12-10) is ready for Hermes 1.0 MCP clients: both tools declare read-only `ToolAnnotations`, enforce closed `additionalProperties: false` schemas with source-only `depth: ["normal"]`, emit live `notifications/progress` milestones during `mode="research"`, guard `web_extract` against secret-in-URL exfiltration, and sync unified `doctor` diagnostics plus empty-candidate fallback and `auto_routed` parity with Hermes Plugin 5.2.0. See the [changelog](CHANGELOG.md) and the [5.2.0 release notes](docs/RELEASE_5_2_0.md).
 
 ### What's new in 5.1.3
 
