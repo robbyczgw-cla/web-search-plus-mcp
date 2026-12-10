@@ -1,8 +1,9 @@
 ---
 name: web-search-plus
 description: >-
-  Use the Web Search Plus MCP tools (web_search, web_extract) for source-backed
-  web research: current events, prices, release notes, docs and API references,
+  Web Search Plus MCP: web search, URL extract, research. Use the Web Search
+  Plus MCP tools (web_search, web_extract) for source-backed web research:
+  current events, prices, release notes, docs and API references,
   arXiv papers, CVEs, local and shopping queries, and reading a specific page.
   Use when the user mentions "web search plus", "websearchplus", "wsp",
   asks which sources say something, wants results from a named provider
@@ -99,7 +100,7 @@ Example:
 2. `web_extract` the one or two URLs that actually answer the question.
 3. Cite the URLs you used. Say when sources disagree.
 4. If `web_search` returns an error that no provider is configured, tell the
-   user to run `uvx --from web-search-plus-mcp==5.1.9 web-search-plus-mcp status`
+   user to run `uvx --from web-search-plus-mcp==5.2.0 web-search-plus-mcp status`
    and set at least one provider key (see Setup). Do not guess results.
 
 ## Setup (first run)
@@ -122,13 +123,13 @@ Optional: `TAVILY_API_KEY`, `YOU_API_KEY`, `FIRECRAWL_API_KEY`, `PARALLEL_API_KE
 Check what is configured:
 
 ```bash
-uvx --from web-search-plus-mcp==5.1.9 web-search-plus-mcp status
+uvx --from web-search-plus-mcp==5.2.0 web-search-plus-mcp status
 ```
 
 Write a starter `.env` template:
 
 ```bash
-uvx --from web-search-plus-mcp==5.1.9 web-search-plus-mcp setup --preset starter
+uvx --from web-search-plus-mcp==5.2.0 web-search-plus-mcp setup --preset starter
 ```
 
 Full provider list, routing rules, and tool reference:

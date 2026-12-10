@@ -13,7 +13,7 @@
 
 **Give your AI app better web search and clean page reading.** `web-search-plus-mcp` works with Claude Desktop, Cursor, NanoBot, Hermes, and other MCP apps. It searches across the services you choose, returns the original sources, and can try another service when one fails.
 
-`web-search-plus-mcp 5.1.9` (released 2026-11-25) keeps settings with non-ASCII text on any system locale (a valid `config.json` with `ü` or `”` used to fall back to defaults), lets Brave, Tavily and Exa search go through a compatible proxy (`brave.api_url`, `tavily.search_url`, `exa.base_url`, thanks to @hardworkDAD), and fixes help texts that still named Serper for shopping. 5.1.8 made settings mean what they say; see the [changelog](CHANGELOG.md) and the [5.1.9 release notes](docs/RELEASE_5_1_9.md).
+`web-search-plus-mcp 5.2.0` (released 2026-12-10) is ready for Hermes 1.0 MCP clients: both tools declare read-only `ToolAnnotations`, enforce closed `additionalProperties: false` schemas with source-only `depth: ["normal"]`, emit live `notifications/progress` milestones during `mode="research"`, guard `web_extract` against secret-in-URL exfiltration, and sync unified `doctor` diagnostics plus empty-candidate fallback and `auto_routed` parity with Hermes Plugin 5.2.0. See the [changelog](CHANGELOG.md) and the [5.2.0 release notes](docs/RELEASE_5_2_0.md).
 
 ### What's new in 5.1.3
 
@@ -209,6 +209,10 @@ The server uses MCP Python SDK v2 and keeps the stdio boundary dual-era compatib
 
 The package exposes stdio only; the specification's Streamable HTTP session removal, subscriptions, OAuth changes, tasks, and multi-round-trip requests do not alter the two-tool Web Search Plus surface. Both protocol paths are covered by real subprocess tests.
 
+Both tools declare `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: true`, so clients that honor tool annotations can treat them as read-only (for example, retry them safely after a reconnect). Their input schemas set `additionalProperties: false`: a misspelled or unknown argument fails with `INVALID_PARAMS` instead of being silently ignored.
+
+`web_search` with `mode: "research"` sends `notifications/progress` (providers searched, search complete, sources extracted, finalizing) when the request carries `_meta.progressToken`, and never without one. Progress comes from the in-process engine; with `WSP_FORCE_SUBPROCESS=1` research runs silently.
+
 ## 🔎 Search Providers
 
 - **You.com** — fast source-result provider for current and multilingual search
@@ -340,13 +344,13 @@ Parameters:
 - `query` — required search query
 - `provider` — `auto`, `serper`, `serpbase`, `brave`, `tavily`, `querit`, `linkup`, `exa`, `firecrawl`, `parallel`, `you`, `searxng`, `keenable`, `donsetch`, `octen`, `tinyfish`
 - `count` — results to return, default `5`, max `20`
-- `depth` — Exa depth: `normal`, `deep`, `deep-reasoning`
+- `depth` — fixed to `normal` (Exa deep modes synthesize answers, which the source-only charter excludes)
 - `time_range` — `hour`, `day`, `week`, `month`, `year`
 - `freshness` — unified `day`, `week`, `month`, or `year` recency request
 - `search_type` — `search` or Serper-native `news`
 - `country` / `language` — explicit locale overrides
 - `include_domains` / `exclude_domains` — domain allow/deny lists
-- `mode` — `normal` or `research`
+- `mode` — `normal` or `research` (research reports progress when the client asks for it)
 - `quality_report` — include routing/result diagnostics with `detail: "full"`
 - `research_time_budget` — best-effort wall-clock budget for research mode
 - `no_cache` — bypass the search cache and fetch live results

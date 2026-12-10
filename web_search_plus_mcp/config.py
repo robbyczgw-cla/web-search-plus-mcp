@@ -1164,9 +1164,13 @@ def add_provider_setup_guidance(
     Configured keyless endpoints count as available without requiring a key.
     """
     candidates = list(dict.fromkeys(p for p in providers if p in PROVIDER_SPECS))
-    if not candidates or any(provider_configured(p, config) for p in candidates):
+    if candidates and any(provider_configured(p, config) for p in candidates):
         return
-    explicit = requested_provider in candidates
+    if not candidates and requested_provider not in ("auto", "") and requested_provider not in PROVIDER_SPECS:
+        return
+    explicit = requested_provider in PROVIDER_SPECS and (not candidates or requested_provider in candidates)
+    if explicit and provider_configured(requested_provider, config):
+        return
     if not explicit:
         # Set up, but kept out of automatic routing (auto_allow off): saying
         # "nothing is configured" made users and the model think it was missing.
