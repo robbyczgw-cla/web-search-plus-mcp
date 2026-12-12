@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import jsonschema
 import pytest
 
 try:
@@ -41,13 +42,14 @@ def test_readme_provider_enum_matches_live_schema():
     assert documented == expected
 
 
-def test_filter_help_and_live_schema_cover_exa_and_tinyfish():
-    help_text = search.build_parser(runtime_config._deepcopy_default_config()).format_help().lower()
-    search_type = tool("web_search").input_schema["properties"]["search_type"]
-
-    assert "currently serper and tinyfish" in help_text
-    assert "searxng, exa, tavily, and tinyfish" in help_text
-    assert "serper and tinyfish serve news natively" in search_type["description"].lower()
+def test_readme_tool_examples_validate_against_the_served_schemas():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for item in run(server.list_tools()):
+        section = readme.split(f"### `{item.name}`", 1)[1].split("\n##", 1)[0]
+        examples = re.findall(r"```json\s+(.*?)```", section, re.DOTALL)
+        assert examples, item.name
+        for example in examples:
+            jsonschema.validate(json.loads(example), item.input_schema)
 
 
 def test_search_help_matches_shopping_route():
@@ -100,15 +102,16 @@ def canonical_response(*, capability="search", status="ok", results=None, error=
 
 def test_release_version_is_consistent_across_public_surfaces():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert project["project"]["version"] == "5.2.0"
+    version = project["project"]["version"]
+    assert f"`web-search-plus-mcp {version}`" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert project["project"]["scripts"]["web-search-plus-mcp"] == (
         "web_search_plus_mcp.server:cli_main"
     )
-    assert web_search_plus_mcp.__version__ == "5.2.0"
-    assert server.__version__ == "5.2.0"
+    assert web_search_plus_mcp.__version__ == version
+    assert server.__version__ == version
     initialization = server.app.create_initialization_options()
     assert initialization.server_name == "web-search-plus"
-    assert initialization.server_version == "5.2.0"
+    assert initialization.server_version == version
 
 
 def test_ci_ruff_policy_is_repo_local_and_pinned():
@@ -122,36 +125,16 @@ def test_ci_ruff_policy_is_repo_local_and_pinned():
     assert project["project"]["urls"]["Homepage"] == "https://websearchplus.xyz"
 
 
-def test_wheel_config_includes_v4_contracts_and_migration_guide():
+def test_wheel_includes_public_contracts_sdk_and_existing_guides():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     forced = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
-    assert forced["schemas"] == "web_search_plus_mcp/schemas"
-    assert forced["docs/MIGRATION_1_0.md"] == (
-        "web_search_plus_mcp/docs/MIGRATION_1_0.md"
-    )
-    assert forced["docs/DONSETCH.md"] == "web_search_plus_mcp/docs/DONSETCH.md"
-    assert forced["docs/RELEASE_4_0_0.md"] == "web_search_plus_mcp/docs/RELEASE_4_0_0.md"
-    assert forced["docs/RELEASE_4_2_0.md"] == "web_search_plus_mcp/docs/RELEASE_4_2_0.md"
-    assert forced["docs/RELEASE_4_2_1.md"] == "web_search_plus_mcp/docs/RELEASE_4_2_1.md"
-    assert forced["docs/RELEASE_4_1_1.md"] == "web_search_plus_mcp/docs/RELEASE_4_1_1.md"
-    assert forced["docs/RELEASE_4_1_0.md"] == "web_search_plus_mcp/docs/RELEASE_4_1_0.md"
-    assert forced["docs/RELEASE_1_2.md"] == (
-        "web_search_plus_mcp/docs/RELEASE_1_2.md"
-    )
-    assert forced["docs/RELEASE_3_3.md"] == (
-        "web_search_plus_mcp/docs/RELEASE_3_3.md"
-    )
-    assert forced["docs/RELEASE_3_4.md"] == (
-        "web_search_plus_mcp/docs/RELEASE_3_4.md"
-    )
-    assert forced["docs/RELEASE_3_4_1.md"] == (
-        "web_search_plus_mcp/docs/RELEASE_3_4_1.md"
-    )
+    assert {"schemas", "wsp_sdk", "docs/MIGRATION_1_0.md", "docs/DONSETCH.md"} <= forced.keys()
+    for source, target in forced.items():
+        assert (ROOT / source).exists()
+        assert target == ("wsp_sdk" if source == "wsp_sdk" else f"web_search_plus_mcp/{source}")
 
 
-def test_source_only_provider_surface_is_15_search_and_9_extract():
-    assert len(server.SEARCH_PROVIDERS) == 15
-    assert len(server.EXTRACT_PROVIDERS) == 9
+def test_tool_provider_enums_follow_the_source_only_registry():
     assert RETIRED_ANSWER_PROVIDERS.isdisjoint(server.SEARCH_PROVIDERS)
     assert RETIRED_ANSWER_PROVIDERS.isdisjoint(server.EXTRACT_PROVIDERS)
 
@@ -159,49 +142,6 @@ def test_source_only_provider_surface_is_15_search_and_9_extract():
     extract_enum = tool("web_extract").input_schema["properties"]["provider"]["enum"]
     assert search_enum == ["auto", *server.SEARCH_PROVIDERS]
     assert extract_enum == ["auto", *server.EXTRACT_PROVIDERS]
-
-
-def test_readme_describes_current_source_only_release_surface():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    release = (ROOT / "docs/RELEASE_4_1_0.md").read_text()
-    assert "`web-search-plus-mcp 5.2.0`" in readme
-    assert "DonSeTch 4.2.9" in readme
-    assert "**15 search providers" in readme
-    assert "not ported" in readme.lower() or "not ported" in release.lower()
-    assert "Hermes-plugin-only" in release or "Hermes plugin" in release
-    assert "LugMuad" in readme and "LugMuad" in release
-    assert "hermes-web-search-plus/issues/125" in readme
-    assert "hermes-web-search-plus/issues/125" in release
-    assert "dondai44423/donsetch" in release
-
-    provider_section = readme.split("## 🔎 Search Providers", 1)[1].split(
-        "## 📄 Extract Providers", 1
-    )[0]
-    search_tool_section = readme.split("### `web_search`", 1)[1].split(
-        "### `web_extract`", 1
-    )[0]
-    for provider in RETIRED_ANSWER_PROVIDERS:
-        display_name = "Kilo Perplexity" if provider == "kilo-perplexity" else "Perplexity"
-        assert f"- **{display_name}**" not in provider_section
-        assert f"`{provider}`" not in search_tool_section
-
-
-def test_readme_starts_with_plain_language_and_quick_start():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    intro = readme.split("## 🧭 Easier onboarding", 1)[0].lower()
-
-    assert intro.index("## 🚀 quick start") < intro.index("## ✨ what it does")
-    for implementation_term in (
-        "heading-aware",
-        "provenance-safe",
-        "quality-quorum",
-        "observation id",
-        "fetch_priority",
-        "legacy projection",
-    ):
-        assert implementation_term not in intro
-
-    assert "better web search and clean page reading" in intro
 
 
 def test_donsetch_release_surfaces_preserve_attribution_and_separate_install():

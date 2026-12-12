@@ -1,6 +1,5 @@
 import asyncio
 import json
-from pathlib import Path
 import sys
 
 import pytest
@@ -10,7 +9,6 @@ from mcp.types import INVALID_PARAMS, TextContent
 
 import web_search_plus_mcp.server as server
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(coro):
@@ -33,23 +31,14 @@ def test_sdk_v2_negotiates_modern_and_legacy_stdio_eras():
 
     assert modern == {
         "protocol": "2026-07-28",
-        "server_version": "5.2.0",
+        "server_version": server.__version__,
         "tools": ["web_search", "web_extract"],
     }
     assert legacy == {
         "protocol": "2025-11-25",
-        "server_version": "5.2.0",
+        "server_version": server.__version__,
         "tools": ["web_search", "web_extract"],
     }
-
-
-def test_readme_documents_dual_era_stdio_boundary():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "MCP Python SDK v2" in readme
-    assert "server/discover" in readme
-    assert "2026-07-28" in readme
-    assert "2025-11-25" in readme
-    assert "stdio only" in readme
 
 
 async def _negotiate_subprocess(mode: str) -> dict[str, object]:

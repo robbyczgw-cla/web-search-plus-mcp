@@ -294,7 +294,7 @@ Parameters:
 - `depth` — fixed to `normal` (Exa deep modes synthesize answers, which the source-only charter excludes)
 - `time_range` — `hour`, `day`, `week`, `month`, `year`
 - `freshness` — unified `day`, `week`, `month`, or `year` recency request
-- `search_type` — `search` or Serper-native `news`
+- `search_type` — `search` or `news` (native on Serper and TinyFish)
 - `country` / `language` — explicit locale overrides
 - `include_domains` / `exclude_domains` — domain allow/deny lists
 - `mode` — `normal` or `research` (research reports progress when the client asks for it)
