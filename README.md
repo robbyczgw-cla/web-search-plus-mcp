@@ -1,9 +1,5 @@
 # 🔍 web-search-plus-mcp
 
-<p align="center">
-  <img src="docs/assets/web-search-plus-logo.png" alt="Web Search Plus" width="180">
-</p>
-
 [![PyPI version](https://img.shields.io/pypi/v/web-search-plus-mcp.svg)](https://pypi.org/project/web-search-plus-mcp/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![MCP](https://img.shields.io/badge/MCP-compatible-green.svg)](https://modelcontextprotocol.io/)
@@ -11,74 +7,25 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Glama](https://glama.ai/mcp/servers/robbyczgw-cla/web-search-plus-mcp/badge)](https://glama.ai/mcp/servers/robbyczgw-cla/web-search-plus-mcp)
 
-**Give your AI app better web search and clean page reading.** `web-search-plus-mcp` works with Claude Desktop, Cursor, NanoBot, Hermes, and other MCP apps. It searches across the services you choose, returns the original sources, and can try another service when one fails.
+**Give your AI app better web search and clean page reading.** Connect Claude Desktop, Cursor or another MCP client to `web_search` for source links and `web_extract` for page text.
 
-`web-search-plus-mcp 5.2.0` (released 2026-12-10) is ready for Hermes 1.0 MCP clients: both tools declare read-only `ToolAnnotations`, enforce closed `additionalProperties: false` schemas with source-only `depth: ["normal"]`, emit live `notifications/progress` milestones during `mode="research"`, guard `web_extract` against secret-in-URL exfiltration, and sync unified `doctor` diagnostics plus empty-candidate fallback and `auto_routed` parity with Hermes Plugin 5.2.0. See the [changelog](CHANGELOG.md) and the [5.2.0 release notes](docs/RELEASE_5_2_0.md).
+[Client configuration](#client-setup) · [Tool reference](#tool-reference) · [Hermes plugin](https://github.com/robbyczgw-cla/hermes-web-search-plus)
 
-### What's new in 5.1.3
-
-Search and page reading now return compact JSON by default, saving context by removing repeated evidence and execution diagnostics. Source titles, URLs, snippets and bounded page text stay intact. Clients that parse the full v3 contract (including observations and routing receipts) must pass `detail: "full"` or set the server default below. See [docs/RELEASE_5_1_3.md](docs/RELEASE_5_1_3.md).
-
-Google `/goto` source wrappers are dropped without contacting Google by default; classic `/url?q=` links decode locally. Opt in to the bounded resolver with `{"serper": {"resolve_redirects": true}}` in config.json. SerpBase defaults to `device: "mobile"` (configurable as `mobile` or `desktop` under `serpbase`) and prefers canonical URLs. Every search provider shares a conservative corrupt-URL filter. Compact output includes positive `redirects_wrapped`, `redirects_resolved`, `redirects_dropped` and `invalid_urls_dropped` counts; full output retains their complete receipts. DonSeTch 4.10.3 is the tested version.
-
-### Earlier: 5.1.2
-
-5.1.1 was never released, so this covers everything since 5.0.1. No provider request starts after the request deadline, `web_extract` returns exactly one result per requested URL in request order, and each result now carries `requested_url`, the URL you passed in (`url` is where the page was fetched). A rate limit, out-of-credit or auth error partway through a batch keeps the pages already fetched and marks the rest `not tried: …` instead of failing the whole batch, and URLs past the per-call limit of 10 get their own `not tried` row instead of disappearing. The per-request budget no longer depends on SQLite, half-open circuit probes release their lease, and the search cache is keyed by the credentials that produced a result. Brave accepts queries up to its documented 600 characters and 75 words. Hermes-only changes (profile-scoped keys, native backend, `hermes` commands) are not part of this package. See [docs/RELEASE_5_1_2.md](docs/RELEASE_5_1_2.md).
-
-### Earlier: 5.0.1
-
-Bug fixes for 5.0.0: everyday words like "synthesizer" no longer trip the source-only filter, one bad URL no longer sinks a `web_extract` batch (each failed URL gets its own error), empty pages fall back to the next provider, rate-limit waits are capped at 30 s, long queries are shortened for Brave, and auto routing off or a private SearXNG URL no longer break every search. See [docs/RELEASE_5_0_1.md](docs/RELEASE_5_0_1.md).
-
-### Earlier: 5.0.0
-
-Automatic routing picks providers by query type (Brave for most queries including security and shopping, Exa for docs and academic; Serper remains a later fallback), clearly detected query languages reach the provider, research mode fuses provider results, and automatic search falls back faster on errors, empty answers and slow providers. This changes which API quota is used; see [CHANGELOG.md](CHANGELOG.md) for breaking changes.
-
-### Earlier: 4.3.5
-
-Missing-key hints now reach the MCP client, failed calls set `isError: true`, locale settings are applied to Brave, You.com, Firecrawl, SerpBase and SearXNG, dedup keeps `?v=`-style pages apart, and `web_extract` stays within its size limit. See [docs/RELEASE_4_3_5.md](docs/RELEASE_4_3_5.md).
-
-### Earlier: 4.3.4
-
-Missing-key errors point to `web-search-plus-mcp setup`, the `.env` file or the MCP client `env` block instead of an inline key in `config.json`, and DonSeTch no longer loses its stderr excerpt when a session closes. See [docs/RELEASE_4_3_4.md](docs/RELEASE_4_3_4.md).
-
-### Earlier: 4.3.3
-
-`web_extract` converts internationalized hostnames such as `müller.de` to punycode instead of rejecting them. See [docs/RELEASE_4_3_3.md](docs/RELEASE_4_3_3.md).
-
-### Earlier: 4.3.2
-
-Security hardening, matching Hermes Web Search Plus 4.3.2: stricter extract URL validation, same-origin-only redirects, response size limits, no provider error text passed on, option-like domain and URL values refused before any run, and an allowlisted DonSeTch environment. Redirects across host, port or scheme now fail and provider errors are less detailed; see [docs/RELEASE_4_3_2.md](docs/RELEASE_4_3_2.md).
-
-### Earlier: 4.3.1
-
-Faster: searches run inside the MCP server instead of one Python process per call, and provider connections are reused (auto routing 1.70 s → 0.99 s in live tests). Restart the server after adding a key to `.env`. See [4.3.1 notes](docs/RELEASE_4_3_1.md).
-
-### What's new in 4.3.0
-
-Adaptive routing learns again: since the 3.0 engine, provider calls no longer recorded samples. `provider_stats.json` writes are now locked across processes, and `web_search` honours `defaults.max_results` when `count` is omitted. See the [4.3.0 release notes](docs/RELEASE_4_3_0.md).
-
-### What's new in 4.2.1
-
-`web_search` now accepts `no_cache` and `cache_ttl`, matching the CLI. The optional DonSeTch 4.2.9 adapter stays separately installed. See the [4.2.1 release notes](docs/RELEASE_4_2_1.md).
-
-### What's new in 4.2.0
-
-Optional **Jev** is off by default. Enable with `setup --jev --jev-key-file PATH`. Jev can confirm a `news` search type, score extract bodies, and fill language when inference returned none. It is not a search provider. Keep the key in `TYPESAFE_API_KEY_FILE`, never in `config.json`.
-
-Existing MCP tools and setup stay the same. The matching Hermes plugin adds an optional native backend; this MCP package does not include that adapter. The Windows `fcntl` import fix from Hermes [#129](https://github.com/robbyczgw-cla/hermes-web-search-plus/pull/129) is not ported here. See the [4.2.0 release notes](docs/RELEASE_4_2_0.md).
+`web-search-plus-mcp 5.2.0` · [Release notes](docs/RELEASE_5_2_0.md) · [Changelog](CHANGELOG.md)
 
 ## 🚀 Quick Start
 
-```bash
-# Run it without installing anything
-uvx web-search-plus-mcp
+With `uvx` available, check which providers the terminal can see.
 
-# Or install it normally
-pip install web-search-plus-mcp
-web-search-plus-mcp
+```bash
+uvx web-search-plus-mcp status
 ```
 
-Add at least one search provider. You can start with one and add more later.
+1. Add the [stdio configuration](#client-setup) to your MCP client. Set one provider key in its private `env` block. Brave covers search. Exa and Tavily also read pages.
+2. Restart the client. It launches the server over stdio. Running `uvx web-search-plus-mcp` directly waits for a client request.
+3. Ask your app to **use web_search to find the official Python asyncio documentation and return the link**.
+
+The terminal check cannot see keys stored only in your app. For the standalone commands below, install with `pip install web-search-plus-mcp` or prefix each command with `uvx`.
 
 ## ✨ What it does
 
@@ -90,8 +37,6 @@ Add at least one search provider. You can start with one and add more later.
 - **Optional details** — see which provider ran and how the result was found
 - **Simple setup tools** — check your config and create a starter setup
 - **Optional local search** — connect a separately installed DonSeTch executable through the WSP provider adapter
-
-Version 4.0.3 tests DonSeTch 3.2.1. Version 4.0.2 adds Parallel Search modes (default `fast`). Version 4.0.1 hardens DonSeTch process reuse and diagnostics. Version 4.0.0 removed the optional Hound provider and added the separately installed DonSeTch 2.1.0 stdio adapter. See the [4.0.0 release notes](docs/RELEASE_4_0_0.md) and [DonSeTch guide](docs/DONSETCH.md) for migration, licensing, and runtime boundaries.
 
 ## 🧭 Easier onboarding
 
@@ -170,6 +115,8 @@ grok plugin install robbyczgw-cla/web-search-plus-mcp
 
 Or pick **web-search-plus** from the marketplace (`/plugin` inside Grok Build). [uv](https://docs.astral.sh/uv/) must be installed; provider keys come from your environment, the plugin ships none. Check with `grok mcp doctor`.
 
+<a id="client-setup"></a>
+
 ## ⚙️ MCP host config
 
 Canonical stdio snippet for Claude Desktop, Cursor, NanoBot, or Hermes native MCP:
@@ -181,9 +128,7 @@ Canonical stdio snippet for Claude Desktop, Cursor, NanoBot, or Hermes native MC
       "command": "uvx",
       "args": ["web-search-plus-mcp"],
       "env": {
-        "YOU_API_KEY": "your_you_key",
-        "SERPER_API_KEY": "your_serper_key",
-        "LINKUP_API_KEY": "your_linkup_key"
+        "BRAVE_API_KEY": "replace-with-your-key"
       }
     }
   }
@@ -198,7 +143,7 @@ Common places to paste this snippet:
 - Cursor: project/user MCP config using the same `mcpServers` shape
 - Hermes native MCP: `~/.hermes/config.yaml` under `mcp_servers` with equivalent command/env fields
 
-You can also place a `.env` file next to the package/project with the same variables.
+Keep the key in private user settings. For file-based setup, run `web-search-plus-mcp setup --preset starter` and use one of the server paths it prints. Restart the server after changing keys.
 
 ## 🔌 MCP protocol compatibility
 
@@ -311,6 +256,8 @@ The Firecrawl provider can target a local Firecrawl-v2-compatible backend by ove
 ```
 
 Keep `FIRECRAWL_API_KEY` configured if your backend enforces bearer authentication; local development instances may ignore the header. This does not make GroktoCrawl the default and does not claim coverage for every Firecrawl endpoint.
+
+<a id="tool-reference"></a>
 
 ## 🛠 MCP Tool Reference
 
@@ -431,6 +378,67 @@ python -m build
 ```
 
 The GitHub Actions workflow runs the test suite on Python 3.10, 3.11, and 3.12, then verifies Ruff, byte-compilation, wheel creation, source-distribution creation, and wheel/sdist parity.
+
+<details>
+<summary>Earlier releases and migration notes</summary>
+
+### What's new in 5.1.3
+
+Search and page reading now return compact JSON by default, saving context by removing repeated evidence and execution diagnostics. Source titles, URLs, snippets and bounded page text stay intact. Clients that parse the full v3 contract (including observations and routing receipts) must pass `detail: "full"` or set the server default below. See [docs/RELEASE_5_1_3.md](docs/RELEASE_5_1_3.md).
+
+Google `/goto` source wrappers are dropped without contacting Google by default; classic `/url?q=` links decode locally. Opt in to the bounded resolver with `{"serper": {"resolve_redirects": true}}` in config.json. SerpBase defaults to `device: "mobile"` (configurable as `mobile` or `desktop` under `serpbase`) and prefers canonical URLs. Every search provider shares a conservative corrupt-URL filter. Compact output includes positive `redirects_wrapped`, `redirects_resolved`, `redirects_dropped` and `invalid_urls_dropped` counts; full output retains their complete receipts. DonSeTch 4.10.3 is the tested version.
+
+### Earlier: 5.1.2
+
+5.1.1 was never released, so this covers everything since 5.0.1. No provider request starts after the request deadline, `web_extract` returns exactly one result per requested URL in request order, and each result now carries `requested_url`, the URL you passed in (`url` is where the page was fetched). A rate limit, out-of-credit or auth error partway through a batch keeps the pages already fetched and marks the rest `not tried: …` instead of failing the whole batch, and URLs past the per-call limit of 10 get their own `not tried` row instead of disappearing. The per-request budget no longer depends on SQLite, half-open circuit probes release their lease, and the search cache is keyed by the credentials that produced a result. Brave accepts queries up to its documented 600 characters and 75 words. Hermes-only changes (profile-scoped keys, native backend, `hermes` commands) are not part of this package. See [docs/RELEASE_5_1_2.md](docs/RELEASE_5_1_2.md).
+
+### Earlier: 5.0.1
+
+Bug fixes for 5.0.0: everyday words like "synthesizer" no longer trip the source-only filter, one bad URL no longer sinks a `web_extract` batch (each failed URL gets its own error), empty pages fall back to the next provider, rate-limit waits are capped at 30 s, long queries are shortened for Brave, and auto routing off or a private SearXNG URL no longer break every search. See [docs/RELEASE_5_0_1.md](docs/RELEASE_5_0_1.md).
+
+### Earlier: 5.0.0
+
+Automatic routing picks providers by query type (Brave for most queries including security and shopping, Exa for docs and academic; Serper remains a later fallback), clearly detected query languages reach the provider, research mode fuses provider results, and automatic search falls back faster on errors, empty answers and slow providers. This changes which API quota is used; see [CHANGELOG.md](CHANGELOG.md) for breaking changes.
+
+### Earlier: 4.3.5
+
+Missing-key hints now reach the MCP client, failed calls set `isError: true`, locale settings are applied to Brave, You.com, Firecrawl, SerpBase and SearXNG, dedup keeps `?v=`-style pages apart, and `web_extract` stays within its size limit. See [docs/RELEASE_4_3_5.md](docs/RELEASE_4_3_5.md).
+
+### Earlier: 4.3.4
+
+Missing-key errors point to `web-search-plus-mcp setup`, the `.env` file or the MCP client `env` block instead of an inline key in `config.json`, and DonSeTch no longer loses its stderr excerpt when a session closes. See [docs/RELEASE_4_3_4.md](docs/RELEASE_4_3_4.md).
+
+### Earlier: 4.3.3
+
+`web_extract` converts internationalized hostnames such as `müller.de` to punycode instead of rejecting them. See [docs/RELEASE_4_3_3.md](docs/RELEASE_4_3_3.md).
+
+### Earlier: 4.3.2
+
+Security hardening, matching Hermes Web Search Plus 4.3.2: stricter extract URL validation, same-origin-only redirects, response size limits, no provider error text passed on, option-like domain and URL values refused before any run, and an allowlisted DonSeTch environment. Redirects across host, port or scheme now fail and provider errors are less detailed; see [docs/RELEASE_4_3_2.md](docs/RELEASE_4_3_2.md).
+
+### Earlier: 4.3.1
+
+Faster: searches run inside the MCP server instead of one Python process per call, and provider connections are reused (auto routing 1.70 s → 0.99 s in live tests). Restart the server after adding a key to `.env`. See [4.3.1 notes](docs/RELEASE_4_3_1.md).
+
+### What's new in 4.3.0
+
+Adaptive routing learns again: since the 3.0 engine, provider calls no longer recorded samples. `provider_stats.json` writes are now locked across processes, and `web_search` honours `defaults.max_results` when `count` is omitted. See the [4.3.0 release notes](docs/RELEASE_4_3_0.md).
+
+### What's new in 4.2.1
+
+`web_search` now accepts `no_cache` and `cache_ttl`, matching the CLI. The optional DonSeTch 4.2.9 adapter stays separately installed. See the [4.2.1 release notes](docs/RELEASE_4_2_1.md).
+
+### What's new in 4.2.0
+
+Optional **Jev** is off by default. Enable with `setup --jev --jev-key-file PATH`. Jev can confirm a `news` search type, score extract bodies, and fill language when inference returned none. It is not a search provider. Keep the key in `TYPESAFE_API_KEY_FILE`, never in `config.json`.
+
+Existing MCP tools and setup stay the same. The matching Hermes plugin adds an optional native backend; this MCP package does not include that adapter. The Windows `fcntl` import fix from Hermes [#129](https://github.com/robbyczgw-cla/hermes-web-search-plus/pull/129) is not ported here. See the [4.2.0 release notes](docs/RELEASE_4_2_0.md).
+
+### Earlier: 4.0
+
+Version 4.0.3 tests DonSeTch 3.2.1. Version 4.0.2 adds Parallel Search modes (default `fast`). Version 4.0.1 hardens DonSeTch process reuse and diagnostics. Version 4.0.0 removed the optional Hound provider and added the separately installed DonSeTch 2.1.0 stdio adapter. See the [4.0.0 release notes](docs/RELEASE_4_0_0.md) and [DonSeTch guide](docs/DONSETCH.md) for migration, licensing, and runtime boundaries.
+
+</details>
 
 ## Credits
 
