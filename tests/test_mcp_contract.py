@@ -112,6 +112,17 @@ def test_release_version_is_consistent_across_public_surfaces():
     initialization = server.app.create_initialization_options()
     assert initialization.server_name == "web-search-plus"
     assert initialization.server_version == version
+    for manifest in ("plugin.json", ".grok-plugin/plugin.json"):
+        assert json.loads((ROOT / manifest).read_text())["version"] == version
+    for manifest in ("mcp.json", ".mcp.json"):
+        config = json.loads((ROOT / manifest).read_text())["mcpServers"]["web-search-plus"]
+        assert config["args"] == ["--from", f"web-search-plus-mcp=={version}", "web-search-plus-mcp"]
+    packages = tomllib.loads((ROOT / "uv.lock").read_text())["package"]
+    assert [p["version"] for p in packages if p["name"] == project["project"]["name"]] == [version]
+    notes = f"docs/RELEASE_{version.replace('.', '_')}.md"
+    assert (ROOT / notes).is_file() and notes in (ROOT / "README.md").read_text()
+    skill = (ROOT / "skills/web-search-plus/SKILL.md").read_text()
+    assert set(re.findall(r"web-search-plus-mcp==([\d.]+)", skill)) == {version}
 
 
 def test_ci_ruff_policy_is_repo_local_and_pinned():

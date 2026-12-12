@@ -11,7 +11,7 @@
 
 [Client configuration](#client-setup) · [Tool reference](#tool-reference) · [Hermes plugin](https://github.com/robbyczgw-cla/hermes-web-search-plus)
 
-`web-search-plus-mcp 5.2.0` · [Release notes](docs/RELEASE_5_2_0.md) · [Changelog](CHANGELOG.md)
+`web-search-plus-mcp 6.0.0` · [Release notes](docs/RELEASE_6_0_0.md) · [Changelog](CHANGELOG.md)
 
 ## 🚀 Quick Start
 
@@ -283,7 +283,7 @@ Compact extraction keeps one result per requested URL, in request order, with `u
 
 ### `web_search`
 
-For a shortlist of sources, try this search on the development branch.
+For a shortlist of sources, request the links view.
 
 ```json
 {"query":"Python asyncio TaskGroup official documentation","count":3,"detail":"links"}
