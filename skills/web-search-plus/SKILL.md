@@ -50,6 +50,9 @@ Useful parameters:
   `serpbase`, `querit`, `donsetch`, `octen`, `tinyfish`. Only providers with
   a configured key work; leave `auto` unless the user asks.
 - `count` — results, default 5, max 20.
+- `detail` — use `links` for a shortlist of titles and URLs, `compact` for snippets,
+  or `full` for evidence and routing receipts. The links view omits page excerpts.
+  Read the sources before making claims about their contents.
 - `freshness` — `day`, `week`, `month`, `year` for recency.
 - `search_type` — `news` for a news vertical.
 - `country` / `language` — locale overrides.
@@ -100,7 +103,7 @@ Example:
 2. `web_extract` the one or two URLs that actually answer the question.
 3. Cite the URLs you used. Say when sources disagree.
 4. If `web_search` returns an error that no provider is configured, tell the
-   user to run `uvx --from web-search-plus-mcp==5.2.0 web-search-plus-mcp status`
+   user to run `uvx --from web-search-plus-mcp==6.0.0 web-search-plus-mcp status`
    and set at least one provider key (see Setup). Do not guess results.
 
 ## Setup (first run)
@@ -123,13 +126,13 @@ Optional: `TAVILY_API_KEY`, `YOU_API_KEY`, `FIRECRAWL_API_KEY`, `PARALLEL_API_KE
 Check what is configured:
 
 ```bash
-uvx --from web-search-plus-mcp==5.2.0 web-search-plus-mcp status
+uvx --from web-search-plus-mcp==6.0.0 web-search-plus-mcp status
 ```
 
 Write a starter `.env` template:
 
 ```bash
-uvx --from web-search-plus-mcp==5.2.0 web-search-plus-mcp setup --preset starter
+uvx --from web-search-plus-mcp==6.0.0 web-search-plus-mcp setup --preset starter
 ```
 
 Full provider list, routing rules, and tool reference:

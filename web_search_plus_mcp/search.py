@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Web Search Plus — Unified Multi-Provider Search and Extraction with Intelligent Auto-Routing
-Version: 5.2.0
+Version: 6.0.0
 Supports search providers: You.com, Serper, Exa, Firecrawl, Tavily, Linkup,
 Brave Search, SerpBase, Querit, Parallel, SearXNG, Keenable.
 Supports extract providers: Firecrawl, Linkup, Parallel, Tavily, Exa, You.com, Keenable, Serper.
@@ -32,6 +32,7 @@ import queue
 import sys
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 from typing import List, Dict, Any, Optional, Tuple
@@ -692,10 +693,30 @@ def run_cli_contract_v3(
         return _run_cli_contract_v3(argv, config=config)
 
 
+@lru_cache(maxsize=1)
+def _contract_parser() -> argparse.ArgumentParser:
+    """Share only the argument definitions, never a caller's configuration."""
+    return build_parser({})
+
+
+def _parse_contract_args(argv: List[str], config: Dict[str, Any]):
+    # argparse converts typed string defaults only if they belong to the
+    # action itself. Preserve that CLI behavior for legacy string settings.
+    if (
+        isinstance(config.get("defaults", {}).get("max_results"), str)
+        or isinstance(config.get("searxng", {}).get("safesearch"), str)
+        or not isinstance(config.get("firecrawl", {}).get("sources", []), list)
+    ):
+        parser = build_parser(config)
+        return parser, parser.parse_args(argv)
+    parser = _contract_parser()
+    defaults = argparse.Namespace(**vars(default_search_args(config)))
+    return parser, parser.parse_args(argv, namespace=defaults)
+
+
 def _run_cli_contract_v3(argv: List[str], *, config: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
     config = load_config() if config is None else config
-    parser = build_parser(config)
-    args = parser.parse_args(argv)
+    parser, args = _parse_contract_args(argv, config)
     if (
         not args.contract_v3
         or args.command is not None
@@ -1462,6 +1483,13 @@ def _execute_search_request_core(args, config: Dict[str, Any]) -> Tuple[Dict[str
         )
         routing_class = ranking_routing.get("analysis_summary", {}).get("routing_class", "general")
         if not cache_hit and isinstance(result.get("results"), list):
+            if not ranking_routing.get("analysis_summary") and args.query:
+                # Pinning the provider should not disable documentation ranking.
+                from .intents import classify_intent
+
+                if classify_intent(args.query).intent == "docs":
+                    routing_class = "docs"
+                    ranking_routing = {**ranking_routing, "analysis_summary": {"routing_class": "docs"}}
             reranked, rerank_metadata = rerank_results_for_intent(
                 args.query or "", routing_class, result.get("results", []),
                 window=getattr(args, "_v3_requested_results", None),
@@ -1585,14 +1613,20 @@ def _plan_search_v3(request: RequestV3, config: Dict[str, Any]) -> ProviderPlan:
     if not fixed_provider_mode and (
         (research_mode and requested == "auto") or expand_candidates
     ):
-        for provider in auto_config.get("provider_priority", list(SEARCH_PROVIDER_IDS)):
-            if (
-                provider not in candidates
-                and provider not in disabled
-                and _provider_auto_allowed(provider, auto_config)
-                and provider_configured(provider, config)
-            ):
-                candidates.append(provider)
+        # Automatic routing already evaluated readiness for this priority
+        # list. Fixed requests and partial configs can use a different list.
+        routed_order = routed.get("candidate_order")
+        if "provider_priority" in auto_config and routed_order and routed_order[0] == selected:
+            candidates = list(routed_order)
+        else:
+            for provider in auto_config.get("provider_priority", list(SEARCH_PROVIDER_IDS)):
+                if (
+                    provider not in candidates
+                    and provider not in disabled
+                    and _provider_auto_allowed(provider, auto_config)
+                    and provider_configured(provider, config)
+                ):
+                    candidates.append(provider)
     if research_mode:
         # Research is a bounded fan-out, not a fallback chain. Use the same
         # diversity-biased provider selection as the standalone research path,
@@ -1993,6 +2027,11 @@ def _execute_search_v3(
     def hedge_delay(provider: str) -> float:
         usual = latency_quantile(provider, 0.75) or 0.0
         delay = max(hedge_floor, usual)
+        # With a short caller deadline the default floor could exhaust the
+        # whole request before a fallback gets a chance. Respect explicit floors.
+        if deadline is not None and "hedge_min_delay_seconds" not in v3_config:
+            remaining = deadline - time.monotonic()
+            delay = min(delay, max(0.1, remaining / 2))
         return min(delay, attempt_timeout) if attempt_timeout else delay
 
     race = _race_providers(engine, candidates, contexts, operation_for, hedge_delay, deadline)
@@ -2246,6 +2285,12 @@ def _search_cache_vary(
     locale = (config.get("defaults") or {}).get("locale") or {}
     vary: Dict[str, Any] = {"language": AUTO_LANGUAGE} if is_auto_language(locale.get("language")) else {}
     vary["credential_scope"] = search_credential_context(plan.candidate_order, config)
+    # A cached result has already been filtered, ranked and localized.
+    quality = config.get("quality") or {}
+    vary["quality"] = {key: quality[key] for key in (
+        "filter_spam", "allowed_domains", "blocked_domains", "max_results_per_domain",
+    ) if key in quality}
+    vary["locale"] = {k: locale[k] for k in ("country", "language") if k in locale}
     vary["result_url_policy"] = CACHE_POLICY
     vary["resolve_redirects"] = (config.get("serper") or {}).get("resolve_redirects", False) is True
     if "serpbase" in plan.candidate_order:

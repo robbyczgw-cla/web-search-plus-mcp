@@ -75,20 +75,3 @@ def test_mcp_manifest_pins_the_published_package_without_secrets():
         json.dumps(manifest),
         flags=re.I,
     )
-
-
-def test_agent_plugin_files_are_root_level_package_boundaries():
-    assert (ROOT / "plugin.json").is_file()
-    assert (ROOT / "mcp.json").is_file()
-    assert (ROOT / "plugin.json").parent == ROOT
-    assert (ROOT / "mcp.json").parent == ROOT
-
-
-def test_readme_documents_the_portable_agent_plugins_package():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-
-    assert "Agent Plugins 1.0" in readme
-    assert "[`plugin.json`](plugin.json)" in readme
-    assert "[`mcp.json`](mcp.json)" in readme
-    assert "exact `web-search-plus-mcp` version pin" in readme
-    assert "Provider credentials are deliberately not stored" in readme

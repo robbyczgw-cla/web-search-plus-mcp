@@ -215,3 +215,33 @@ def test_forced_subprocess_really_runs_search_py(tool, arguments, monkeypatch, t
     assert "subprocess failed" not in text
     assert "serper" in text.lower()
     assert "not configured" in text.lower() or "missing api key" in text.lower()
+
+
+def test_contract_parser_isolates_concurrent_profiles_and_matches_cli():
+    from concurrent.futures import ThreadPoolExecutor
+
+    def parse(index):
+        config = {
+            "defaults": {"max_results": index + 1},
+            "serper": {"type": "news" if index % 2 else "search"},
+            "searxng": {"base_url": f"https://profile-{index}.example.org"},
+        }
+        argv = ["--contract-v3", f"--query=--profile-{index}"]
+        if index % 3 == 0:
+            argv += ["--max-results", "2", "--search-type", "NEWS"]
+        _, args = search._parse_contract_args(argv, config)
+        assert args == search.build_parser(config).parse_args(argv)
+        return args.query
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert list(pool.map(parse, range(16))) == [f"--profile-{i}" for i in range(16)]
+
+
+def test_contract_parser_preserves_cli_conversion_and_invalid_input_errors():
+    argv = ["--contract-v3", "--extract-urls", "https://example.org", "--spans-query=--"]
+    config = {"defaults": {"max_results": "7"}, "searxng": {"safesearch": "1"}}
+    _, args = search._parse_contract_args(argv, config)
+    assert args == search.build_parser(config).parse_args(argv)
+    with pytest.raises(SystemExit) as error:
+        search._parse_contract_args(argv, {"defaults": {"max_results": "invalid"}})
+    assert error.value.code == 2

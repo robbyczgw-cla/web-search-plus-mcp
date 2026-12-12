@@ -327,7 +327,7 @@ def _write_cli_config(config: dict[str, Any], path: Path, *, backup: bool = Fals
 _DETAIL_ENV_WARNED = False
 
 
-def _resolve_detail(arguments: dict[str, Any]) -> str:
+def _resolve_detail(arguments: dict[str, Any], *, search: bool = False) -> str:
     """Resolve argument > environment > normalized config > compact.
 
     Invalid operator environment values warn once and fall through to config;
@@ -336,6 +336,8 @@ def _resolve_detail(arguments: dict[str, Any]) -> str:
     global _DETAIL_ENV_WARNED
     if "detail" in arguments:
         detail = arguments["detail"]
+        if search and detail == "links":
+            return detail
         if detail not in ("compact", "full"):
             raise ValueError("detail must be compact or full")
         return detail
@@ -408,8 +410,8 @@ def _invalid_arguments_payload(message: str, *, detail: str = "full") -> list[Te
         message=message,
         error_class="invalid_request",
     )
-    if detail == "compact":
-        payload = _compact_payload(payload, capability="search")
+    if detail != "full":
+        payload = _compact_payload(payload, capability="search", links_only=detail == "links")
     return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))]
 
 
@@ -441,7 +443,10 @@ async def list_tools() -> list[Tool]:
             input_schema={
                 "type": "object",
                 "properties": {
-                    "detail": DETAIL_SCHEMA.copy(),
+                    "detail": {
+                        "type": "string", "enum": ["compact", "full", "links"],
+                        "description": "Compact by default. Links omits snippets and page excerpts. Full includes v3 evidence.",
+                    },
                     "query": {"type": "string", "description": "Search query"},
                     "provider": {
                         "type": "string",
@@ -634,11 +639,12 @@ def _compact_payload(
     capability: str,
     canonical: Optional[dict[str, Any]] = None,
     requested_provider: Optional[str] = None,
+    links_only: bool = False,
 ) -> dict[str, Any]:
     """Keep model-facing data without repeating the v3 execution evidence."""
     canonical = canonical or projected
     compact = {
-        "detail": "compact",
+        "detail": "links" if links_only else "compact",
         "hint": 'Use detail="full" for the complete v3 contract.',
         "provider": projected.get("provider"),
         "results": [],
@@ -673,7 +679,9 @@ def _compact_payload(
     )
     for index, item in enumerate(projected["results"]):
         result = {key: deepcopy(item[key]) for key in fields if key in item}
-        if capability != "extract":
+        if links_only:
+            result.pop("snippet", None)
+        elif capability != "extract":
             snippet = result["snippet"]
             # Preserve short snippets verbatim. Only long snippets collapse
             # whitespace and prefer a word boundary for the compact limit.
@@ -778,7 +786,7 @@ def _compact_payload(
             truncated = bool(evidence.get("truncated"))
             for source in sources:
                 excerpt = {key: source[key] for key in ("url", "error") if key in source}
-                if source.get("content"):
+                if source.get("content") and not links_only:
                     encoded = source["content"].encode("utf-8")
                     excerpt["content"] = encoded[:allowance].decode("utf-8", errors="ignore")
                     truncated |= len(encoded) > allowance
@@ -862,7 +870,7 @@ def _project_v3_payload(
 ) -> dict[str, Any]:
     """Preserve the additive 5.1.2 projection, then optionally compact it."""
     projected = {key: value for key, value in payload.items() if key not in {"results", "error"}}
-    if capability == "extract" and isinstance(projected.get("observations"), list):
+    if detail != "compact" and capability == "extract" and isinstance(projected.get("observations"), list):
         # results[].content carries the bounded text; full observation text would
         # bypass max_context_chars (the untruncated page stays in stored_content).
         projected["observations"] = [
@@ -944,13 +952,15 @@ def _project_v3_payload(
                 else None
             )
             if (
-                isinstance(snippet_provenance, dict)
+                detail == "full"
+                and isinstance(snippet_provenance, dict)
                 and snippet_provenance.get("aggregation") == "concat"
             ):
                 result["snippet_aggregate"] = deepcopy(structured_snippet)
             for field in ("source_type", "fetch_priority"):
                 if isinstance(item.get(field), dict):
-                    result[field] = deepcopy(item[field])
+                    # Compact output copies its selected fields below.
+                    result[field] = item[field] if detail == "compact" else deepcopy(item[field])
         results.append(result)
     if capability == "extract" and not results and payload.get("status") == "failed" and failed_url_errors:
         # No URL could be read: one row per URL with its reason (page not
@@ -969,7 +979,7 @@ def _project_v3_payload(
                 for omitted_url in omitted
             )
     projected["results"] = results
-    if capability == "search" and quality_report_requested:
+    if detail == "full" and capability == "search" and quality_report_requested:
         projected["quality_report"] = _quality_report_from_v3(payload, projected)
 
     error_value = payload.get("error")
@@ -1001,9 +1011,9 @@ def _project_v3_payload(
             provider_name,
             requested,
         )
-    if detail == "compact":
+    if detail in ("compact", "links"):
         return _compact_payload(
-            projected, capability=capability, canonical=payload,
+            projected, links_only=detail == "links", capability=capability, canonical=payload,
             requested_provider=requested_provider,
         )
     return projected
@@ -1175,7 +1185,7 @@ async def call_tool(
     name: str, arguments: dict, *, progress_cb: Optional[ProgressCallback] = None
 ) -> list[TextContent]:
     """Run one tool call; ``progress_cb`` only receives research-mode milestones."""
-    detail = _resolve_detail(arguments)
+    detail = _resolve_detail(arguments, search=name == "web_search")
     if name == "web_search":
         query = arguments["query"]
         provider = _canonical_provider(arguments.get("provider", "auto"))
@@ -1186,8 +1196,8 @@ async def call_tool(
                 error_class="unsupported",
                 provider=provider,
             )
-            if detail == "compact":
-                payload = _compact_payload(payload, capability="search")
+            if detail != "full":
+                payload = _compact_payload(payload, capability="search", links_only=detail == "links")
             return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))]
         for label in ("include_domains", "exclude_domains"):
             problem = _unsafe_variadic_values(label, arguments.get(label))
@@ -1430,9 +1440,9 @@ async def _mcp_call_tool(
         )
         # Arguments passed schema validation; environment and config defaults
         # are normalized by _resolve_detail at their own boundaries.
-        detail = _resolve_detail(arguments)
-        if detail == "compact":
-            payload = _compact_payload(payload, capability="search")
+        detail = _resolve_detail(arguments, search=params.name == "web_search")
+        if detail != "full":
+            payload = _compact_payload(payload, capability="search", links_only=detail == "links")
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
             is_error=True,
