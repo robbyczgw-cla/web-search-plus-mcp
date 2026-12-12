@@ -32,6 +32,7 @@ import queue
 import sys
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 from typing import List, Dict, Any, Optional, Tuple
@@ -692,10 +693,30 @@ def run_cli_contract_v3(
         return _run_cli_contract_v3(argv, config=config)
 
 
+@lru_cache(maxsize=1)
+def _contract_parser() -> argparse.ArgumentParser:
+    """Share only the argument definitions, never a caller's configuration."""
+    return build_parser({})
+
+
+def _parse_contract_args(argv: List[str], config: Dict[str, Any]):
+    # argparse converts typed string defaults only if they belong to the
+    # action itself. Preserve that CLI behavior for legacy string settings.
+    if (
+        isinstance(config.get("defaults", {}).get("max_results"), str)
+        or isinstance(config.get("searxng", {}).get("safesearch"), str)
+        or not isinstance(config.get("firecrawl", {}).get("sources", []), list)
+    ):
+        parser = build_parser(config)
+        return parser, parser.parse_args(argv)
+    parser = _contract_parser()
+    defaults = argparse.Namespace(**vars(default_search_args(config)))
+    return parser, parser.parse_args(argv, namespace=defaults)
+
+
 def _run_cli_contract_v3(argv: List[str], *, config: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
     config = load_config() if config is None else config
-    parser = build_parser(config)
-    args = parser.parse_args(argv)
+    parser, args = _parse_contract_args(argv, config)
     if (
         not args.contract_v3
         or args.command is not None
@@ -1585,14 +1606,20 @@ def _plan_search_v3(request: RequestV3, config: Dict[str, Any]) -> ProviderPlan:
     if not fixed_provider_mode and (
         (research_mode and requested == "auto") or expand_candidates
     ):
-        for provider in auto_config.get("provider_priority", list(SEARCH_PROVIDER_IDS)):
-            if (
-                provider not in candidates
-                and provider not in disabled
-                and _provider_auto_allowed(provider, auto_config)
-                and provider_configured(provider, config)
-            ):
-                candidates.append(provider)
+        # Automatic routing already evaluated readiness for this priority
+        # list. Fixed requests and partial configs can use a different list.
+        routed_order = routed.get("candidate_order")
+        if "provider_priority" in auto_config and routed_order and routed_order[0] == selected:
+            candidates = list(routed_order)
+        else:
+            for provider in auto_config.get("provider_priority", list(SEARCH_PROVIDER_IDS)):
+                if (
+                    provider not in candidates
+                    and provider not in disabled
+                    and _provider_auto_allowed(provider, auto_config)
+                    and provider_configured(provider, config)
+                ):
+                    candidates.append(provider)
     if research_mode:
         # Research is a bounded fan-out, not a fallback chain. Use the same
         # diversity-biased provider selection as the standalone research path,

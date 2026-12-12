@@ -862,7 +862,7 @@ def _project_v3_payload(
 ) -> dict[str, Any]:
     """Preserve the additive 5.1.2 projection, then optionally compact it."""
     projected = {key: value for key, value in payload.items() if key not in {"results", "error"}}
-    if capability == "extract" and isinstance(projected.get("observations"), list):
+    if detail != "compact" and capability == "extract" and isinstance(projected.get("observations"), list):
         # results[].content carries the bounded text; full observation text would
         # bypass max_context_chars (the untruncated page stays in stored_content).
         projected["observations"] = [
@@ -944,13 +944,15 @@ def _project_v3_payload(
                 else None
             )
             if (
-                isinstance(snippet_provenance, dict)
+                detail != "compact"
+                and isinstance(snippet_provenance, dict)
                 and snippet_provenance.get("aggregation") == "concat"
             ):
                 result["snippet_aggregate"] = deepcopy(structured_snippet)
             for field in ("source_type", "fetch_priority"):
                 if isinstance(item.get(field), dict):
-                    result[field] = deepcopy(item[field])
+                    # Compact output copies its selected fields below.
+                    result[field] = item[field] if detail == "compact" else deepcopy(item[field])
         results.append(result)
     if capability == "extract" and not results and payload.get("status") == "failed" and failed_url_errors:
         # No URL could be read: one row per URL with its reason (page not
@@ -969,7 +971,7 @@ def _project_v3_payload(
                 for omitted_url in omitted
             )
     projected["results"] = results
-    if capability == "search" and quality_report_requested:
+    if detail != "compact" and capability == "search" and quality_report_requested:
         projected["quality_report"] = _quality_report_from_v3(payload, projected)
 
     error_value = payload.get("error")
