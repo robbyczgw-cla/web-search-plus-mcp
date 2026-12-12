@@ -267,7 +267,7 @@ The Hermes plugin exposes the same stable capability as `web_search_plus` and `w
 
 ### Response detail (both tools)
 
-Both tools return one JSON `TextContent`. The new optional `detail` argument accepts `"compact"` or `"full"`. Selection order is **argument > `WEB_SEARCH_PLUS_MCP_DETAIL` environment variable > `mcp.detail` in config.json > `"compact"`**. Only these two values are accepted. The tool schema deliberately has no fixed default, so clients can omit the argument and inherit the server setting.
+Both tools return one JSON `TextContent`. Both accept `detail="compact"` or `detail="full"`. Search also accepts `detail="links"` on individual calls. Selection order is **argument > `WEB_SEARCH_PLUS_MCP_DETAIL` environment variable > `mcp.detail` in config.json > `"compact"`**. Environment and config defaults accept only compact and full. The tool schema deliberately has no fixed default, so clients can omit the argument and inherit the server setting.
 
 For clients that cannot pass `detail`, put `WEB_SEARCH_PLUS_MCP_DETAIL=full` in the server process environment or the MCP client's `env` block, or add this to the existing config file (selected by `WEB_SEARCH_PLUS_CONFIG`):
 
@@ -283,11 +283,17 @@ Compact extraction keeps one result per requested URL, in request order, with `u
 
 ### `web_search`
 
-Use for source discovery, current events, prices, weather, sports lineups, schedules, and whenever you want the raw search landscape first.
+For a shortlist of sources, try this search on the development branch.
+
+```json
+{"query":"Python asyncio TaskGroup official documentation","count":3,"detail":"links"}
+```
+
+The links view keeps titles, URLs, dates when available, cache status and warnings. Omit `detail` to see snippets with the default server settings. Changing the view can reuse a cached search. Research mode still performs its usual work even when excerpts are hidden.
 
 Parameters:
 
-- `detail` — `compact` (server default) or `full`; overrides env/config
+- `detail` — `compact` (server default), `links` for citations without excerpts, or `full` for the evidence and routing report
 - `query` — required search query
 - `provider` — `auto`, `serper`, `serpbase`, `brave`, `tavily`, `querit`, `linkup`, `exa`, `firecrawl`, `parallel`, `you`, `searxng`, `keenable`, `donsetch`, `octen`, `tinyfish`
 - `count` — results to return, default `5`, max `20`

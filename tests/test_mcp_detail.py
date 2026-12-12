@@ -434,3 +434,17 @@ def test_failure_reasons_name_a_provider_cut_off_by_the_deadline():
     ]
     payload = project(case, "compact")
     assert payload["provider_errors"] == ["serper: request deadline exceeded"]
+
+
+def test_links_view_preserves_citations_and_omits_search_and_research_excerpts():
+    case = deepcopy(CASES[0])
+    case["options"]["request_mode"] = "research"
+    case["canonical"]["warnings"] = [{"code": "wsp.research.evidence", "details": {
+        "sources": [{"url": "https://example.org", "content": "page body"}],
+    }}]
+    short, compact = project(case, "links"), project(case, "compact")
+    assert short["detail"] == "links"
+    assert short["results"] == [{k: v for k, v in row.items() if k != "snippet"}
+                                for row in compact["results"]]
+    assert short["research"]["sources"] == [{"url": "https://example.org"}]
+    assert len(json.dumps(short)) < len(json.dumps(compact))

@@ -33,9 +33,10 @@
             "type": "string",
             "enum": [
               "compact",
-              "full"
+              "full",
+              "links"
             ],
-            "description": "Response detail: compact by default; full returns the complete v3 contract. Overrides the server default."
+            "description": "Compact by default. Links omits snippets and page excerpts. Full includes v3 evidence."
           },
           "query": {
             "type": "string",
