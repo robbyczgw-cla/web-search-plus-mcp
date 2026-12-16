@@ -11,6 +11,7 @@ build-backend = "hatchling.build"
 "docs/RELEASE_4_0_5.md" = "web_search_plus_mcp/docs/RELEASE_4_0_5.md"
 "docs/RELEASE_4_2_0.md" = "web_search_plus_mcp/docs/RELEASE_4_2_0.md"
 "docs/RELEASE_4_2_1.md" = "web_search_plus_mcp/docs/RELEASE_4_2_1.md"
+"docs/RELEASE_6_0_1.md" = "web_search_plus_mcp/docs/RELEASE_6_0_1.md"
 "docs/RELEASE_6_0_0.md" = "web_search_plus_mcp/docs/RELEASE_6_0_0.md"
 "docs/RELEASE_4_1_1.md" = "web_search_plus_mcp/docs/RELEASE_4_1_1.md"
 "docs/RELEASE_4_1_0.md" = "web_search_plus_mcp/docs/RELEASE_4_1_0.md"
@@ -23,7 +24,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "web-search-plus-mcp"
-version = "6.0.0"
+version = "6.0.1"
 description = "Source-only multi-provider web search, extraction, evidence receipts, and onboarding for MCP clients"
 readme = "README.md"
 license = { file = "LICENSE" }
