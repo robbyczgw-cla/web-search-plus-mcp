@@ -11,7 +11,7 @@
 
 [Client configuration](#client-setup) · [Tool reference](#tool-reference) · [Hermes plugin](https://github.com/robbyczgw-cla/hermes-web-search-plus)
 
-`web-search-plus-mcp 6.0.0` · [Release notes](docs/RELEASE_6_0_0.md) · [Changelog](CHANGELOG.md)
+`web-search-plus-mcp 6.0.1` · [Release notes](docs/RELEASE_6_0_1.md) · [Changelog](CHANGELOG.md)
 
 ## 🚀 Quick Start
 
@@ -216,7 +216,7 @@ Use an API key for private or production use. The public endpoint sends queries 
 
 ### DonSeTch local provider
 
-[DonSeTch](https://github.com/dondai44423/donsetch) 4.2.9 is an independent
+[DonSeTch](https://github.com/dondai44423/donsetch) is an independent
 AGPL-3.0-only project. It is not bundled with this package. Web Search Plus
 starts the separately installed executable as a stdio MCP process using
 `DONSETCH_BIN` and projects its `web_search` and `web_fetch` results into the
